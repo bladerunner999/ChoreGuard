@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "ChoreGuard",
+    "slug": "choreguard",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#111111"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.choreguard.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#111111"
+      },
+      "package": "com.choreguard.app"
+    },
+    "plugins": [
+      "expo-asset",
+      "expo-font",
+      "expo-notifications"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "48de9aeb-891a-4869-aa1f-74bf659c7b14"
+      }
+    }
+  }
+}

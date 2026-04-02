@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper functions ──
+
+    // Check if user is authenticated
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    // Get the user's document
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Check if user belongs to this family
+    function isFamilyMember(familyId) {
+      return isAuth() && exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+    }
+
+    // Get member data for this family
+    function memberData(familyId) {
+      return get(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)).data;
+    }
+
+    // Check if user is a parent/guardian in this family (not a child)
+    function isHandler(familyId) {
+      return isFamilyMember(familyId) && memberData(familyId).role != 'child';
+    }
+
+    // ── Users collection ──
+    // Users can only read/write their own document
+    match /users/{uid} {
+      allow read: if isAuth() && request.auth.uid == uid;
+      allow create: if isAuth() && request.auth.uid == uid;
+      allow update: if isAuth() && request.auth.uid == uid;
+      allow delete: if false; // Only admin can delete users
+    }
+
+    // ── Families collection ──
+    match /families/{familyId} {
+
+      // Any authenticated user can read family doc (needed for join-by-code lookup)
+      // Family members can update
+      allow read: if isAuth();
+      allow create: if isAuth();
+      allow update: if isFamilyMember(familyId);
+      allow delete: if false; // Only admin
+
+      // ── Members subcollection ──
+      match /members/{memberId} {
+        // Family members can read all members
+        allow read: if isFamilyMember(familyId);
+        // Users can create their own member doc (when joining)
+        allow create: if isAuth() && request.auth.uid == memberId;
+        // Members can update their own doc, handlers can update any
+        allow update: if isAuth() && (request.auth.uid == memberId || isHandler(familyId));
+        allow delete: if isHandler(familyId);
+      }
+
+      // ── Children subcollection ──
+      // Read allowed for any auth user (needed for join-as-child flow before becoming member)
+      match /children/{childId} {
+        allow read: if isAuth();
+        allow create: if isHandler(familyId);
+        allow update: if isFamilyMember(familyId);
+        allow delete: if isHandler(familyId);
+      }
+
+      // ── Tasks subcollection ──
+      match /tasks/{taskId} {
+        allow read: if isFamilyMember(familyId);
+        // Handlers can create/delete tasks; children can update (submit proof)
+        allow create: if isFamilyMember(familyId);
+        allow update: if isFamilyMember(familyId);
+        allow delete: if isFamilyMember(familyId);
+      }
+
+      // ── Goals subcollection ──
+      match /goals/{goalId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId);
+        allow update: if isFamilyMember(familyId);
+        allow delete: if isFamilyMember(familyId);
+      }
+
+      // ── Rewards subcollection ──
+      match /rewards/{rewardId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId);
+        allow update: if isFamilyMember(familyId);
+        allow delete: if isFamilyMember(familyId);
+      }
+
+      // ── Custom Apps subcollection ──
+      match /customApps/{appId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId);
+        allow update: if isFamilyMember(familyId);
+        allow delete: if isFamilyMember(familyId);
+      }
+
+      // ── Settings ──
+      match /settings/{settingId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId);
+        allow update: if isFamilyMember(familyId);
+        allow delete: if false;
+      }
+
+      // ── Notifications (triggers Cloud Function) ──
+      match /notifications/{notifId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId);
+        // Cloud Function uses admin SDK to delete (bypasses rules)
+        allow delete: if isFamilyMember(familyId);
+        allow update: if false;
+      }
+
+      // ── Push Tokens ──
+      match /pushTokens/{tokenId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isAuth() && request.auth.uid == tokenId;
+        allow update: if isAuth() && request.auth.uid == tokenId;
+        allow delete: if false;
+      }
+    }
+
+    // ── Block everything else ──
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,59 @@
+cd ~/Desktop/choreguard/ChoreGuard
+cat > app.json << 'EOF'
+{
+  "expo": {
+    "name": "ChoreGuard",
+    "slug": "choreguard",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0f0c29"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.choreguard.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0f0c29"
+      },
+      "package": "com.choreguard.app"
+    },
+    "plugins": [
+      "expo-asset",
+      "expo-font",
+      "expo-notifications"
+    ]
+  }
+}
+EOF
+npx expo start --cle{
+  "expo": {
+    "name": "ChoreGuard",
+    "slug": "choreguard",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0f0c29"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.choreguard.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0f0c29"
+      },
+      "package": "com.choreguard.app"
+    },
+    "plugins": [
+      "expo-asset",
+      "expo-font",
+      "expo-notifications"
+    ]
+  }
+}
