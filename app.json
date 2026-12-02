@@ -4,14 +4,17 @@
     "slug": "choreguard",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/choreguard-icon-solid.png",
     "userInterfaceStyle": "dark",
     "splash": {
       "backgroundColor": "#111111"
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.choreguard.app"
+      "bundleIdentifier": "com.choreguard.app",
+      "infoPlist": {
+        "UIBackgroundModes": ["remote-notification"]
+      }
     },
     "android": {
       "adaptiveIcon": {

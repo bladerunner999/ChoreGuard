@@ -2,133 +2,161 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ── Helper functions ──
+    // ─── Helpers ───────────────────────────────────────────────────────────────
 
-    // Check if user is authenticated
-    function isAuth() {
-      return request.auth != null;
-    }
-
-    // Get the user's document
-    function userDoc() {
+    // Read the caller's user document (cached per request by Firestore)
+    function callerData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    // Check if user belongs to this family
+    // True if the caller belongs to this family
     function isFamilyMember(familyId) {
-      return isAuth() && exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+      return callerData().familyId == familyId;
     }
 
-    // Get member data for this family
-    function memberData(familyId) {
-      return get(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)).data;
+    // True if the caller is a parent (not a child)
+    function isParent() {
+      return callerData().role == 'parent';
     }
 
-    // Check if user is a parent/guardian in this family (not a child)
-    function isHandler(familyId) {
-      return isFamilyMember(familyId) && memberData(familyId).role != 'child';
+    // True if the caller is a parent who belongs to this family
+    function isFamilyParent(familyId) {
+      return isFamilyMember(familyId) && isParent();
     }
 
-    // ── Users collection ──
-    // Users can only read/write their own document
-    match /users/{uid} {
-      allow read: if isAuth() && request.auth.uid == uid;
-      allow create: if isAuth() && request.auth.uid == uid;
-      allow update: if isAuth() && request.auth.uid == uid;
-      allow delete: if false; // Only admin can delete users
+
+    // ─── users/{uid} ───────────────────────────────────────────────────────────
+    // Each user can only read and write their own document.
+    // Cloud Functions use the Admin SDK and bypass these rules entirely.
+
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // ── Families collection ──
+
+    // ─── families/{familyId} ───────────────────────────────────────────────────
+    // Top-level family doc is readable by any authenticated user so the
+    // "join by code" flow can look up a family before the child has a familyId.
+    // Subcollections are strictly scoped to family members.
+
     match /families/{familyId} {
+      allow read:   if request.auth != null;
+      allow create: if request.auth != null;           // creating a brand-new family
+      allow update, delete: if request.auth != null && isFamilyParent(familyId);
 
-      // Any authenticated user can read family doc (needed for join-by-code lookup)
-      // Family members can update
-      allow read: if isAuth();
-      allow create: if isAuth();
-      allow update: if isFamilyMember(familyId);
-      allow delete: if false; // Only admin
-
-      // ── Members subcollection ──
-      match /members/{memberId} {
-        // Family members can read all members
-        allow read: if isFamilyMember(familyId);
-        // Users can create their own member doc (when joining)
-        allow create: if isAuth() && request.auth.uid == memberId;
-        // Members can update their own doc, handlers can update any
-        allow update: if isAuth() && (request.auth.uid == memberId || isHandler(familyId));
-        allow delete: if isHandler(familyId);
-      }
-
-      // ── Children subcollection ──
-      // Read allowed for any auth user (needed for join-as-child flow before becoming member)
-      match /children/{childId} {
-        allow read: if isAuth();
-        allow create: if isHandler(familyId);
-        allow update: if isFamilyMember(familyId);
-        allow delete: if isHandler(familyId);
-      }
-
-      // ── Tasks subcollection ──
-      match /tasks/{taskId} {
-        allow read: if isFamilyMember(familyId);
-        // Handlers can create/delete tasks; children can update (submit proof)
-        allow create: if isFamilyMember(familyId);
-        allow update: if isFamilyMember(familyId);
-        allow delete: if isFamilyMember(familyId);
-      }
-
-      // ── Goals subcollection ──
-      match /goals/{goalId} {
-        allow read: if isFamilyMember(familyId);
-        allow create: if isFamilyMember(familyId);
-        allow update: if isFamilyMember(familyId);
-        allow delete: if isFamilyMember(familyId);
-      }
-
-      // ── Rewards subcollection ──
-      match /rewards/{rewardId} {
-        allow read: if isFamilyMember(familyId);
-        allow create: if isFamilyMember(familyId);
-        allow update: if isFamilyMember(familyId);
-        allow delete: if isFamilyMember(familyId);
-      }
-
-      // ── Custom Apps subcollection ──
-      match /customApps/{appId} {
-        allow read: if isFamilyMember(familyId);
-        allow create: if isFamilyMember(familyId);
-        allow update: if isFamilyMember(familyId);
-        allow delete: if isFamilyMember(familyId);
-      }
-
-      // ── Settings ──
-      match /settings/{settingId} {
-        allow read: if isFamilyMember(familyId);
-        allow create: if isFamilyMember(familyId);
-        allow update: if isFamilyMember(familyId);
-        allow delete: if false;
-      }
-
-      // ── Notifications (triggers Cloud Function) ──
+      // notifications — written by any family member (child submits proof → notifies parent;
+      // parent approves → notifies child). Never updated or deleted by clients.
       match /notifications/{notifId} {
-        allow read: if isFamilyMember(familyId);
-        allow create: if isFamilyMember(familyId);
-        // Cloud Function uses admin SDK to delete (bypasses rules)
-        allow delete: if isFamilyMember(familyId);
-        allow update: if false;
+        allow read:          if request.auth != null && isFamilyMember(familyId);
+        allow create:        if request.auth != null && isFamilyMember(familyId);
+        allow update, delete: if false;
       }
 
-      // ── Push Tokens ──
-      match /pushTokens/{tokenId} {
-        allow read: if isFamilyMember(familyId);
-        allow create: if isAuth() && request.auth.uid == tokenId;
-        allow update: if isAuth() && request.auth.uid == tokenId;
-        allow delete: if false;
+      // members/{uid} — a family member's own account record (parent, guardian,
+      // grandma/grandpa, babysitter, or child). A user may create ONLY their own
+      // entry (self-uid). This is what makes "join by family code" work at all:
+      // before this write, the joiner isn't yet isFamilyParent() of this family
+      // (their own users/{uid} doc doesn't have this familyId yet), so the
+      // generic subcollection rule below could never allow it — every join
+      // (createFamily, joinFamily, confirmChild) was permission-denied here.
+      // Once created, only existing parents can update or delete a member entry,
+      // so joining by code can't be used to later self-promote.
+      match /members/{uid} {
+        allow read:           if request.auth != null && isFamilyMember(familyId);
+        allow create:         if request.auth != null && request.auth.uid == uid;
+        allow update, delete: if request.auth != null && isFamilyParent(familyId);
+      }
+
+      // All other subcollections (settings/app, goals, rewards, etc.)
+      // — readable by family members, writable only by parents. (members/{uid}
+      // is handled by the explicit match above, which Firestore prefers over
+      // this wildcard for that exact path.)
+      match /{subcollection}/{docId} {
+        allow read:  if request.auth != null && isFamilyMember(familyId);
+        allow write: if request.auth != null && isFamilyParent(familyId);
       }
     }
 
-    // ── Block everything else ──
-    match /{document=**} {
+
+    // ─── members/{familyId}_{childId} ─────────────────────────────────────────
+    // Document ID encodes the familyId as the segment before the first "_".
+    // Family codes use hyphens (e.g. BEAR-1A2B), never underscores, so
+    // split("_")[0] reliably extracts the familyId.
+    //
+    // Read is open to any authenticated user so the join-by-code flow can list
+    // children before the new user has a familyId in their profile.
+    // All writes are restricted to the family's parents.
+
+    match /members/{memberId} {
+      function memberFamilyId() {
+        return memberId.split("_")[0];
+      }
+
+      // Reads use resource.data.familyId (not the path segment) because Firestore
+      // can only permit a list/collection query when the rule's condition matches
+      // the same field the query filters on. A rule based purely on the document
+      // ID can't be verified against a `where("familyId","==",...)` query and the
+      // entire list request gets rejected, even though each doc would pass a get().
+      allow read:   if request.auth != null && isFamilyMember(resource.data.familyId);
+      allow create: if request.auth != null && isFamilyParent(memberFamilyId());
+      allow update: if request.auth != null && isFamilyParent(memberFamilyId());
+      allow delete: if request.auth != null && isFamilyParent(memberFamilyId());
+    }
+
+
+    // ─── chores/{choreId} ─────────────────────────────────────────────────────
+    // Chores store a familyId field. Family members can read; only parents can
+    // create, update, or delete. Children never write to chores directly —
+    // they submit proofSubmissions and Cloud Functions update chore status.
+
+    match /chores/{choreId} {
+      allow read:   if request.auth != null && isFamilyMember(resource.data.familyId);
+      allow create: if request.auth != null
+                    && isFamilyParent(request.resource.data.familyId);
+      // Parents may update any field. A non-parent family member (i.e. a child)
+      // may ONLY mark a chore as submitted — flipping status to "submitted" and
+      // attaching their proof pointers — and nothing else. This is what lets a
+      // child submit proof from their own device; approving/rejecting/editing
+      // remains parent-only because those change other fields or set a different
+      // status.
+      allow update: if request.auth != null && (
+                      isFamilyParent(resource.data.familyId)
+                      || (
+                        isFamilyMember(resource.data.familyId)
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['status', 'latestSubmissionId', 'proofText', 'processedPhotoUrl'])
+                        && request.resource.data.status == 'submitted'
+                      )
+                    );
+      allow delete: if request.auth != null && isFamilyParent(resource.data.familyId);
+    }
+
+
+    // ─── proofSubmissions/{submissionId} ──────────────────────────────────────
+    // Children create submissions; the familyId in the new doc must match the
+    // caller's own familyId so a child cannot submit proof on behalf of another
+    // family. Parents (and children) can read submissions for their family.
+    // No client-side updates or deletes — Cloud Functions handle status changes
+    // via the Admin SDK.
+
+    match /proofSubmissions/{submissionId} {
+      allow read:          if request.auth != null
+                           && isFamilyMember(resource.data.familyId);
+      // Same family, AND: a child may only submit for their own childId, while
+      // any non-child member (parent/guardian) may submit on behalf of any child.
+      allow create:        if request.auth != null
+                           && request.resource.data.familyId == callerData().familyId
+                           && (callerData().role != 'child'
+                               || request.resource.data.childId == callerData().childId);
+      allow update, delete: if false;
+    }
+
+
+    // ─── processedEvents/{eventId} ────────────────────────────────────────────
+    // Internal idempotency collection — never accessible from clients.
+    // Cloud Functions write here via Admin SDK.
+
+    match /processedEvents/{eventId} {
       allow read, write: if false;
     }
   }

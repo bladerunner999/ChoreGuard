@@ -1,50 +1,36 @@
-// DeviceActivityMonitorExtension.swift
-// Runs in background to enforce bedtime app shielding
-
 import DeviceActivity
 import ManagedSettings
-import FamilyControls
-import Foundation
 
+// Monitors DeviceActivity schedule events (intervalDidStart, intervalDidEnd, eventDidReachThreshold).
+// ChoreGuard uses silent APNs pushes for real-time shield commands, so this extension
+// is intentionally minimal — it satisfies the FamilyControls framework requirement.
 class DeviceActivityMonitorExtension: DeviceActivityMonitor {
-    
-    let store = ManagedSettingsStore()
-    
-    // Called when the scheduled activity interval STARTS (bedtime begins)
+
+    let store = ManagedSettingsStore(named: .init("group.com.choreguard.app"))
+
     override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
-        
-        if activity == DeviceActivityName("bedtime") {
-            // It's bedtime — shield all selected apps
-            guard let selection = SharedStore.shared.loadSelection() else { return }
-            
-            SharedStore.shared.isShielded = true
-            
-            store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
-            store.shield.applicationCategories = selection.categoryTokens.isEmpty
-                ? nil
-                : ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens)
-            store.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
-        }
+        // Future: apply bedtime lock schedule
     }
-    
-    // Called when the scheduled activity interval ENDS (morning/wake time)
+
     override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
-        
-        if activity == DeviceActivityName("bedtime") {
-            // Morning — re-shield apps (they should be locked until tasks are done)
-            // Apps stay locked; the main app will unshield when tasks are approved
-            guard let selection = SharedStore.shared.loadSelection() else { return }
-            
-            SharedStore.shared.isShielded = true
-            
-            store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
-            store.shield.applicationCategories = selection.categoryTokens.isEmpty
-                ? nil
-                : ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens)
-            store.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
-        }
+        // Future: remove bedtime lock at morning
+    }
+
+    override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
+        super.eventDidReachThreshold(event, activity: activity)
+    }
+
+    override func intervalWillStartWarning(for activity: DeviceActivityName) {
+        super.intervalWillStartWarning(for: activity)
+    }
+
+    override func intervalWillEndWarning(for activity: DeviceActivityName) {
+        super.intervalWillEndWarning(for: activity)
+    }
+
+    override func eventWillReachThresholdWarning(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
+        super.eventWillReachThresholdWarning(event, activity: activity)
     }
 }
-

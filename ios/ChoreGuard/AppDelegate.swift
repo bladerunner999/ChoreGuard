@@ -1,4 +1,5 @@
 import Expo
+import FirebaseMessaging
 import React
 import ReactAppDependencyProvider
 
@@ -20,6 +21,9 @@ public class AppDelegate: ExpoAppDelegate {
     reactNativeDelegate = delegate
     reactNativeFactory = factory
     bindReactNativeFactory(factory)
+
+    // Register for remote notifications so iOS wakes us for silent pushes
+    application.registerForRemoteNotifications()
 
 #if os(iOS) || os(tvOS)
     window = UIWindow(frame: UIScreen.main.bounds)
@@ -50,17 +54,38 @@ public class AppDelegate: ExpoAppDelegate {
     let result = RCTLinkingManager.application(application, continue: userActivity, restorationHandler: restorationHandler)
     return super.application(application, continue: userActivity, restorationHandler: restorationHandler) || result
   }
-  
-  public override func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-          BackgroundShieldHandler.shared.handleBackgroundPush(userInfo, completion: completionHandler)
+
+  // Give Firebase the APNs token before expo-notifications can consume it
+  public override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    Messaging.messaging().apnsToken = deviceToken
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  // Silent push handler — routes shield commands to BackgroundShieldHandler,
+  // passes everything else to Expo/expo-notifications
+  public override func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    if let action = userInfo["action"] as? String,
+       action == "shield" || action == "unshield" {
+      if #available(iOS 16.0, *) {
+        BackgroundShieldHandler.shared.handleBackgroundPush(userInfo, completion: completionHandler)
+      } else {
+        completionHandler(.noData)
       }
+      return
+    }
+    super.application(application, didReceiveRemoteNotification: userInfo, fetchCompletionHandler: completionHandler)
+  }
 }
 
 class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
-  // Extension point for config-plugins
-
   override func sourceURL(for bridge: RCTBridge) -> URL? {
-    // needed to return the correct URL for expo-dev-client.
     bridge.bundleURL ?? bundleURL()
   }
 

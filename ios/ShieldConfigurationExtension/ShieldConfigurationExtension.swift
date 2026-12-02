@@ -1,53 +1,53 @@
-// ShieldConfigurationExtension.swift
-// Customizes the lock screen shown when a kid opens a blocked app
-
 import ManagedSettings
 import ManagedSettingsUI
 import UIKit
 
+// Override the functions below to customize the shield configuration used in various situations.
+// Make sure that your class name matches the NSExtensionPrincipalClass in your Info.plist.
 class ShieldConfigurationExtension: ShieldConfigurationDataSource {
-    
+
+    private let defaults = UserDefaults(suiteName: "group.com.choreguard.app")
+
     override func configuration(shielding application: Application) -> ShieldConfiguration {
-        return createConfig()
+        let childName = defaults?.string(forKey: "childName") ?? "there"
+        return makeShield(childName: childName)
     }
-    
+
     override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration {
-        return createConfig()
+        let childName = defaults?.string(forKey: "childName") ?? "there"
+        return makeShield(childName: childName)
     }
-    
+
     override func configuration(shielding webDomain: WebDomain) -> ShieldConfiguration {
-        return createConfig()
+        let childName = defaults?.string(forKey: "childName") ?? "there"
+        return makeShield(childName: childName)
     }
-    
+
     override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration {
-        return createConfig()
+        let childName = defaults?.string(forKey: "childName") ?? "there"
+        return makeShield(childName: childName)
     }
-    
-    private func createConfig() -> ShieldConfiguration {
-        let childName = SharedStore.shared.childName
-        
+
+    // MARK: - Private
+
+    private func makeShield(childName: String) -> ShieldConfiguration {
         return ShieldConfiguration(
-            backgroundBlurStyle: .systemThickMaterialDark,
-            backgroundColor: UIColor(red: 0.067, green: 0.067, blue: 0.067, alpha: 1.0),
-            icon: UIImage(systemName: "shield.checkered"),
+            backgroundBlurStyle: .systemUltraThinMaterialDark,
+            backgroundColor: UIColor(red: 0.10, green: 0.12, blue: 0.20, alpha: 0.95),
+            icon: UIImage(named: "AppIcon"),
             title: ShieldConfiguration.Label(
-                text: "🛡️ App Locked",
-                color: UIColor(red: 0.23, green: 0.51, blue: 0.96, alpha: 1.0)
+                text: "Apps are Locked 🔒",
+                color: UIColor.white
             ),
             subtitle: ShieldConfiguration.Label(
-                text: "Hey \(childName)! Complete your chores to unlock this app.",
+                text: "Hey \(childName)! Complete your chores in ChoreGuard to unlock this app.",
                 color: UIColor.white.withAlphaComponent(0.7)
             ),
             primaryButtonLabel: ShieldConfiguration.Label(
-                text: "Open ChoreGuard",
+                text: "Go to ChoreGuard",
                 color: UIColor.white
             ),
-            primaryButtonBackgroundColor: UIColor(red: 0.23, green: 0.51, blue: 0.96, alpha: 1.0),
-            secondaryButtonLabel: ShieldConfiguration.Label(
-                text: "OK",
-                color: UIColor.white.withAlphaComponent(0.5)
-            )
+            primaryButtonBackgroundColor: UIColor(red: 0.23, green: 0.51, blue: 0.96, alpha: 1.0)
         )
     }
 }
-

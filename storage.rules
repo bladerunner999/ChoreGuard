@@ -1,0 +1,36 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ─── proof/{familyId}/{childId}/{filename} ─────────────────────────────
+    // Only members of the owning family can read proof photos.
+    // Any family member (child) can upload; files must be images ≤ 5 MB.
+    // Tampering after upload is blocked (update/delete: false).
+    //
+    // NOTE: App.js must upload to this path:
+    //   proof/{familyId}/{childId}/{taskId}_{timestamp}.jpg
+    // (familyId is the first path segment so these rules can scope access)
+
+    match /proof/{familyId}/{allPaths=**} {
+      // familyId is read from a Firebase Auth custom claim (kept in sync with
+      // users/{uid}.familyId by the syncFamilyClaim Cloud Function), not via a
+      // firestore.get() cross-service call — that approach proved unreliable
+      // in production testing.
+      allow read: if request.auth != null
+                  && request.auth.token.familyId == familyId;
+
+      allow create: if request.auth != null
+                    && request.auth.token.familyId == familyId
+                    && request.resource.contentType.matches('image/.*')
+                    && request.resource.size <= 5 * 1024 * 1024;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Block everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
